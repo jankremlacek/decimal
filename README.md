@@ -17,12 +17,13 @@ live value is a pointer the garbage collector has to chase. On a hot path, such
 as a crypto market handling a stream of prices and sizes, that is allocation
 churn and GC work on every message.
 
-This package trades unbounded precision for a fixed 24-byte value type that
-never touches `math/big`:
+This package trades unbounded precision for a fixed 24-byte value type whose
+arithmetic, parsing and rendering never touch `math/big`:
 
 - **No heap allocation** to parse, compare, round, add, subtract, multiply or
   divide, or to render with `Append`. `String` and the `Marshal*` methods
   allocate once, for the result they return; error paths allocate their error.
+  `Rat` allocates the `*big.Rat` it returns, so keep it off hot paths.
 - **Nothing for the GC to scan.** A `Decimal` holds no pointers, so it can sit
   in a local, a struct field or a million-element slice, and the collector
   skips it.
@@ -86,7 +87,8 @@ and precision trade against each other:
 | smallest nonzero        | `0.0000000000000000001`                      |
 
 A result that does not fit is an error or a panic, never a silent loss and never
-a slow fallback; the package does not use `math/big`.
+a slow fallback: arithmetic, parsing and rendering do not use `math/big`. Only
+`Rat` does, as a conversion out of the package.
 
 **Arithmetic is exact-or-panic.** `Add`, `Sub` and `Mul` return the exact result
 or panic with `ErrRange`. Only `Div` rounds: every quotient rounds half away from
@@ -125,6 +127,8 @@ behaviour differs, it is on purpose:
 - **Exponent cap.** shopspring rejects an effective exponent past its
   `MaxDecodeExponent`. This parser's cost depends only on the text length, so
   it accepts e.g. a zero or an in-range value with a long zero tail past that cap.
+- **`IntPart` overflow.** An integer part that does not fit an `int64` panics
+  with `ErrRange`; shopspring wraps around silently.
 - **JSON** is always quoted; there is no `MarshalJSONWithoutQuotes` switch.
 - **Smaller API.** Available: `New`, `NewFromInt`, `NewFromFloat`,
   `NewFromString`, `MustFromString` (shopspring's `RequireFromString`), `Zero`,
@@ -132,9 +136,9 @@ behaviour differs, it is on purpose:
   `Equal`, `GreaterThan[OrEqual]`, `LessThan[OrEqual]`, `Sign`, `IsZero`,
   `IsPositive`, `IsNegative`, `IsInteger`, `Exponent`, `Round`, `RoundFloor`,
   `RoundCeil`, `RoundFloorSigFigs`, `Truncate`, `Floor`, `Ceil`, `String`,
-  `StringFixed`, `Append`, `TextLen`, `InexactFloat64`, and the text, JSON,
-  binary, gob and SQL interfaces. Not available: `Float64`, `NewFromFloat32`,
-  `DivRound`, `QuoRem`, `Shift`, `Equals`, `IntPart`, `BigInt`, `Rat`, `Pow`,
+  `StringFixed`, `Append`, `TextLen`, `InexactFloat64`, `IntPart`, `Rat`, and
+  the text, JSON, binary, gob and SQL interfaces. Not available: `Float64`,
+  `NewFromFloat32`, `DivRound`, `QuoRem`, `Shift`, `Equals`, `BigInt`, `Pow`,
   `Sqrt`, `Format`, `NullDecimal` and similar.
 
 [`shopspring_test.go`](shopspring_test.go) ports shopspring v1.6.0's own test

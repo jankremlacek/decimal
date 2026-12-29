@@ -119,6 +119,8 @@ func FuzzArithmetic(f *testing.F) {
 		{"1", "3"},
 		{"355", "113"},
 		{"0", "0"},
+		{"9223372036854775807.9", "-9223372036854775808.9"},
+		{"9223372036854775808", "-9223372036854775809"},
 	} {
 		f.Add(seed[0], seed[1], int32(0))
 		f.Add(seed[0], seed[1], int32(-21))
@@ -192,6 +194,18 @@ func FuzzArithmetic(f *testing.F) {
 		}
 		if got, want := x.InexactFloat64(), rx.InexactFloat64(); got != want {
 			t.Fatalf("Decimal.InexactFloat64(%s) = %v, shopspring computes %v", a, got, want)
+		}
+		if got, want := x.Rat(), rx.Rat(); got.Cmp(want) != 0 {
+			t.Fatalf("Decimal.Rat(%s) = %s, shopspring computes %s", a, got, want)
+		}
+		// Divergence: shopspring's IntPart wraps around past an int64 where
+		// ours panics, so its unbounded BigInt decides which outcome is due.
+		intPart, ok := capture(func() Decimal { return NewFromInt(x.IntPart()) })
+		if want := rx.BigInt(); ok != want.IsInt64() {
+			t.Fatalf("Decimal.IntPart(%s) returned = %t, yet the integer part is %s", a, ok, want)
+		}
+		if want := NewFromInt(rx.IntPart()); ok && intPart != want {
+			t.Fatalf("Decimal.IntPart(%s) = %s, shopspring computes %s", a, intPart, want)
 		}
 		if Min(x, y).String() != shopspring.Min(rx, ry).String() || Max(x, y).String() != shopspring.Max(rx, ry).String() {
 			t.Fatalf("Min/Max(%s, %s) diverges from shopspring", a, b)
