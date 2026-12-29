@@ -12,8 +12,8 @@
 // 250-digit magnitudes) exceed our 39-digit / 19-fraction bounds
 // by construction; they appear here as range-rejection cases
 // rather than being dropped. Upstream tests of the methods outside
-// our subset (Float64, NewFromFloat32, DivRound, Shift, Equals,
-// IntPart, Rat, Sqrt, Format, ...) have no counterpart here.
+// our subset (Float64, NewFromFloat32, DivRound, Shift,
+// Equals, Sqrt, Format, ...) have no counterpart here.
 package decimal
 
 import (
@@ -25,6 +25,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	shopspring "github.com/shopspring/decimal"
 )
 
 // didPanic is upstream's panic probe, verbatim.
@@ -908,6 +910,12 @@ func TestShopspring_Uninitialized(t *testing.T) {
 	if got := a.InexactFloat64(); got != 0 {
 		t.Errorf("zero-value Decimal.InexactFloat64() = %v, want 0", got)
 	}
+	if got := a.IntPart(); got != 0 {
+		t.Errorf("zero-value Decimal.IntPart() = %d, want 0", got)
+	}
+	if got := a.Rat().RatString(); got != "0" {
+		t.Errorf("zero-value Decimal.Rat() = %s, want 0", got)
+	}
 }
 
 func TestShopspring_Add(t *testing.T) {
@@ -1070,8 +1078,8 @@ func TestShopspring_Overflow(t *testing.T) {
 }
 
 func TestShopspring_ExtremeValues(t *testing.T) {
-	// Divergence: upstream floors/ceils New(123, math.MinInt32) under
-	// a one-second watchdog. That value sits far below our smallest
+	// Divergence: upstream runs Floor, Ceil and Rat on New(123, math.MinInt32)
+	// under a one-second watchdog. That value sits far below our smallest
 	// nonzero, so construction itself panics with ErrRange instead.
 	defer func() {
 		err, ok := recover().(error)
@@ -1325,6 +1333,79 @@ func TestShopspring_Binary(t *testing.T) {
 		}
 		if !d2.Equal(d) {
 			t.Errorf("Decimal binary round-trip of %s = %s", d, d2)
+		}
+	}
+}
+
+func TestShopspring_IntPart(t *testing.T) {
+	for _, tt := range []struct {
+		v    string
+		want int64
+	}{
+		{"0.01", 0},
+		{"12.1", 12},
+		{"9999.999", 9999},
+		{"-32768.01234", -32768},
+	} {
+		if got := MustFromString(tt.v).IntPart(); got != tt.want {
+			t.Errorf("Decimal.IntPart(%s) = %d, want %d", tt.v, got, tt.want)
+		}
+	}
+}
+
+func TestShopspring_IntPartOverflow(t *testing.T) {
+	// Divergence: upstream wraps around silently when the
+	// integer part leaves int64. Ours panics with ErrRange.
+	for _, tt := range []struct {
+		v       string
+		wrapped int64
+	}{
+		{"9223372036854775808", math.MinInt64},
+		{"-9223372036854775809", math.MaxInt64},
+		{"18446744073709551616", 0},
+		{"340282366920938463463374607431768211455", -1},
+	} {
+		if got := shopspring.RequireFromString(tt.v).IntPart(); got != tt.wrapped {
+			t.Errorf("shopspring IntPart(%s) = %d, want it wrapped to %d", tt.v, got, tt.wrapped)
+		}
+		func() {
+			defer func() {
+				err, ok := recover().(error)
+				if !ok || !errors.Is(err, ErrRange) {
+					t.Errorf("Decimal.IntPart(%s) panic = %v, want ErrRange", tt.v, err)
+				}
+			}()
+			MustFromString(tt.v).IntPart()
+		}()
+	}
+}
+
+func TestShopspring_Rat(t *testing.T) {
+	// Upstream has no Rat table of its own, so its
+	// implementation answers for its shared one.
+	for _, x := range shopspringTable {
+		for _, v := range []string{x.short, "-" + x.short} {
+			got, want := MustFromString(v).Rat(), shopspring.RequireFromString(v).Rat()
+			if got.Cmp(want) != 0 {
+				t.Errorf("Decimal.Rat(%s) = %s, want %s", v, got, want)
+			}
+		}
+	}
+}
+
+func TestShopspring_Float64MatchesRat(t *testing.T) {
+	// Upstream's Float64 is our InexactFloat64, which reports no exactness,
+	// and its exponents stop at our nineteen digits instead of twenty-two.
+	rng := rand.New(rand.NewPCG(7, 7))
+	for i := range 100000 {
+		v := rng.Int64N(1<<54+1) - 1<<53
+		if i%3 == 0 {
+			v /= 1e10 // shorter coefficients, so more exact results
+		}
+		d := New(v, -rng.Int32N(MaxFractionDigits+1))
+		want, _ := d.Rat().Float64()
+		if got := d.InexactFloat64(); got != want {
+			t.Fatalf("Decimal.InexactFloat64(%s) = %v, its Rat gives %v", d, got, want)
 		}
 	}
 }

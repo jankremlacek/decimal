@@ -12,8 +12,9 @@
 // ±340282366920938463463374607431768211455; carrying the full nineteen-digit
 // fraction it reaches ±34028236692093846346.3374607431768211455;
 // and the smallest nonzero magnitude is ±0.0000000000000000001.
-// A result that does not fit is an error or a panic, never
-// a slower fallback; this package does not reach for math/big.
+// A result that does not fit is an error or a panic, never a slower
+// fallback: arithmetic, parsing and rendering do not use math/big. Only
+// [Decimal.Rat] does, as a conversion out of the package.
 //
 // Arithmetic is exact-or-panic: operations return the exact
 // value or panic with [ErrRange]. Only parsing untrusted input
@@ -39,8 +40,8 @@ var (
 	// ErrSyntax reports text that does not spell a decimal.
 	ErrSyntax = errors.New("decimal: invalid syntax")
 
-	// ErrRange reports a value outside the 128-bit
-	// coefficient or the nineteen-digit fraction.
+	// ErrRange reports a value outside the 128-bit coefficient or the
+	// nineteen-digit fraction, or for [Decimal.IntPart] outside int64.
 	ErrRange = errors.New("decimal: out of range")
 
 	// ErrDivByZero reports a zero divisor; [Decimal.Div] panics with it.

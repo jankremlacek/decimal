@@ -31,6 +31,7 @@ var (
 	sinkBytes   []byte
 	sinkString  string
 	sinkInt     int
+	sinkInt64   int64
 )
 
 func BenchmarkNewFromString(b *testing.B) {
@@ -176,6 +177,28 @@ func BenchmarkDecimal_Cmp(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
 				sinkInt = x.Cmp(y)
+			}
+		})
+	}
+}
+
+func BenchmarkDecimal_IntPart(b *testing.B) {
+	// The full-width value overflows an int64,
+	// so its nearest fitting neighbour stands in.
+	texts := []struct {
+		name string
+		text string
+	}{
+		{name: "int", text: "42"},
+		{name: "price", text: "64500.4"},
+		{name: "wide", text: "9223372036854775807.9999999999999999999"},
+	}
+	for _, tt := range texts {
+		b.Run(tt.name, func(b *testing.B) {
+			d := MustFromString(tt.text)
+			b.ReportAllocs()
+			for b.Loop() {
+				sinkInt64 = d.IntPart()
 			}
 		})
 	}
