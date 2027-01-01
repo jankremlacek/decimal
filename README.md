@@ -90,15 +90,18 @@ A result that does not fit is an error or a panic, never a silent loss and never
 a slow fallback: arithmetic, parsing and rendering do not use `math/big`. Only
 `Rat` does, as a conversion out of the package.
 
-**Arithmetic is exact-or-panic.** `Add`, `Sub` and `Mul` return the exact result
+**Arithmetic is exact or fails.** `Add`, `Sub` and `Mul` return the exact result
 or panic with `ErrRange`. Only `Div` rounds: every quotient rounds half away from
 zero at sixteen fraction digits, exactly as shopspring does, so a quotient that
 fits sixteen digits is exact. A zero divisor panics with `ErrDivByZero`.
+`TryAdd`, `TrySub`, `TryMul` and `TryDiv` return the same results, and an error
+wrapping the same `ErrRange` or `ErrDivByZero` where their counterparts panic.
 
 **Untrusted input returns errors.** The constructors (`New`, `NewFromFloat`,
 `MustFromString`) panic on out-of-range input, which suits literals and
 constants. `NewFromString`, the text/JSON/binary/gob decoders and `sql.Scanner`
-return an error instead and never panic.
+return an error instead and never panic. A parsed value can still be too large
+or too fine to compute with, so use the `Try` methods on untrusted operands.
 
 **Immutability.** Every method works on a copy and never mutates its receiver or
 arguments. The decoders are the deliberate exception: on successful non-null
@@ -123,7 +126,7 @@ behaviour differs, it is on purpose:
 
 - **Bounded range.** shopspring is arbitrary precision; values here must fit the
   range above. Out-of-range results panic (arithmetic) or return `ErrRange`
-  (parsing and decoding).
+  (the `Try` arithmetic, parsing and decoding).
 - **Exponent cap.** shopspring rejects an effective exponent past its
   `MaxDecodeExponent`. This parser's cost depends only on the text length, so
   it accepts e.g. a zero or an in-range value with a long zero tail past that cap.
@@ -132,14 +135,15 @@ behaviour differs, it is on purpose:
 - **JSON** is always quoted; there is no `MarshalJSONWithoutQuotes` switch.
 - **Smaller API.** Available: `New`, `NewFromInt`, `NewFromFloat`,
   `NewFromString`, `MustFromString` (shopspring's `RequireFromString`), `Zero`,
-  `Min`, `Max`, `Sum`; methods `Add`, `Sub`, `Mul`, `Div`, `Neg`, `Abs`, `Cmp`,
-  `Equal`, `GreaterThan[OrEqual]`, `LessThan[OrEqual]`, `Sign`, `IsZero`,
-  `IsPositive`, `IsNegative`, `IsInteger`, `Exponent`, `Round`, `RoundFloor`,
-  `RoundCeil`, `RoundFloorSigFigs`, `Truncate`, `Floor`, `Ceil`, `String`,
-  `StringFixed`, `Append`, `TextLen`, `InexactFloat64`, `IntPart`, `Rat`, and
-  the text, JSON, binary, gob and SQL interfaces. Not available: `Float64`,
-  `NewFromFloat32`, `DivRound`, `QuoRem`, `Shift`, `Equals`, `BigInt`, `Pow`,
-  `Sqrt`, `Format`, `NullDecimal` and similar.
+  `Min`, `Max`, `Sum`; methods `Add`, `Sub`, `Mul`, `Div`, `TryAdd`, `TrySub`,
+  `TryMul`, `TryDiv`, `Neg`, `Abs`, `Cmp`, `Equal`, `GreaterThan[OrEqual]`,
+  `LessThan[OrEqual]`, `Sign`, `IsZero`, `IsPositive`, `IsNegative`,
+  `IsInteger`, `Exponent`, `Round`, `RoundFloor`, `RoundCeil`,
+  `RoundFloorSigFigs`, `Truncate`, `Floor`, `Ceil`, `String`, `StringFixed`,
+  `Append`, `TextLen`, `InexactFloat64`, `IntPart`, `Rat`, and the text, JSON,
+  binary, gob and SQL interfaces. Not available: `Float64`, `NewFromFloat32`,
+  `DivRound`, `QuoRem`, `Shift`, `Equals`, `BigInt`, `Pow`, `Sqrt`, `Format`,
+  `NullDecimal` and similar.
 
 [`shopspring_test.go`](shopspring_test.go) ports shopspring v1.6.0's own test
 fixtures for every method both packages share; each divergence is marked there.

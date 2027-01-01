@@ -170,6 +170,31 @@ func BenchmarkDecimal_Div(b *testing.B) {
 	}
 }
 
+func BenchmarkDecimal_Try(b *testing.B) {
+	// An everyday pair whose result fits under every operation.
+	x, y := MustFromString("64500.4"), MustFromString("1.25")
+	for _, tt := range []struct {
+		name string
+		try  func(d, o Decimal) (Decimal, error)
+	}{
+		{name: "Add", try: Decimal.TryAdd},
+		{name: "Sub", try: Decimal.TrySub},
+		{name: "Mul", try: Decimal.TryMul},
+		{name: "Div", try: Decimal.TryDiv},
+	} {
+		b.Run(tt.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				r, err := tt.try(x, y)
+				if err != nil {
+					b.Fatalf("Decimal.Try%s(%s, %s) = %v", tt.name, x, y, err)
+				}
+				sinkDecimal = r
+			}
+		})
+	}
+}
+
 func BenchmarkDecimal_Cmp(b *testing.B) {
 	for _, tt := range benchPairs {
 		b.Run(tt.name, func(b *testing.B) {

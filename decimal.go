@@ -16,11 +16,13 @@
 // fallback: arithmetic, parsing and rendering do not use math/big. Only
 // [Decimal.Rat] does, as a conversion out of the package.
 //
-// Arithmetic is exact-or-panic: operations return the exact
-// value or panic with [ErrRange]. Only parsing untrusted input
-// ([NewFromString]) returns an error. Division alone rounds, matching
-// shopspring/decimal: every quotient rounds half away from zero at
-// sixteen fractional digits, so one that fits sixteen digits is exact.
+// Arithmetic is exact or fails: operations return the exact value or
+// panic with [ErrRange]. On untrusted operands use [Decimal.TryAdd],
+// [Decimal.TrySub], [Decimal.TryMul] and [Decimal.TryDiv], which return
+// that failure as an error, as parsing ([NewFromString]) does. Division
+// alone rounds, matching shopspring/decimal: every quotient rounds half
+// away from zero at sixteen fractional digits, so one that fits sixteen
+// digits is exact.
 //
 // The text and JSON forms are canonical decimal text: no exponent, no trailing
 // fraction zeros, JSON quoted. The binary and gob form is this package's own
@@ -44,7 +46,8 @@ var (
 	// nineteen-digit fraction, or for [Decimal.IntPart] outside int64.
 	ErrRange = errors.New("decimal: out of range")
 
-	// ErrDivByZero reports a zero divisor; [Decimal.Div] panics with it.
+	// ErrDivByZero reports a zero divisor; [Decimal.Div]
+	// panics with it and [Decimal.TryDiv] returns it.
 	ErrDivByZero = errors.New("decimal: division by zero")
 )
 

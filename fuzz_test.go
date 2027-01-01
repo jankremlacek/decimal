@@ -108,6 +108,8 @@ func FuzzNewFromString(f *testing.F) {
 // FuzzArithmetic holds every operation to shopspring's answer.
 // An ErrRange panic is legitimate only when shopspring's own
 // result does not fit our bounds; anything else is a defect.
+// Each Try method returns what its counterpart returns, and
+// an error exactly where that one panics.
 func FuzzArithmetic(f *testing.F) {
 	for _, seed := range [][2]string{
 		{"0.1", "0.2"},
@@ -176,11 +178,25 @@ func FuzzArithmetic(f *testing.F) {
 			}
 		}
 
+		checkTry := func(name string, op func(Decimal) Decimal, try func(Decimal) (Decimal, error)) {
+			want, ok := capture(func() Decimal { return op(y) })
+			got, err := try(y)
+			if got != want || ok != (err == nil) || !ok && !errors.Is(err, ErrRange) {
+				t.Fatalf("Decimal.Try%s(%s, %s) = %s, %v, yet %s gives %s, returned = %t", name, a, b, got, err, name, want, ok)
+			}
+		}
+
 		check("Add", rx.Add(ry), func() Decimal { return x.Add(y) })
 		check("Sub", rx.Sub(ry), func() Decimal { return x.Sub(y) })
 		check("Mul", rx.Mul(ry), func() Decimal { return x.Mul(y) })
+		checkTry("Add", x.Add, x.TryAdd)
+		checkTry("Sub", x.Sub, x.TrySub)
+		checkTry("Mul", x.Mul, x.TryMul)
 		if !y.IsZero() {
 			check("Div", rx.Div(ry), func() Decimal { return x.Div(y) })
+			checkTry("Div", x.Div, x.TryDiv)
+		} else if got, err := x.TryDiv(y); got != Zero || !errors.Is(err, ErrDivByZero) {
+			t.Fatalf("Decimal.TryDiv(%s, %s) = %s, %v, want 0, ErrDivByZero", a, b, got, err)
 		}
 
 		if got, want := x.Cmp(y), rx.Cmp(ry); got != want {

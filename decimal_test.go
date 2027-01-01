@@ -778,6 +778,38 @@ func TestDecimal_Immutability(t *testing.T) {
 			},
 		},
 		{
+			name: "TryAdd",
+			v:    "1.5",
+			call: func(d *Decimal) Decimal {
+				r, _ := d.TryAdd(MustFromString("2.5"))
+				return r
+			},
+		},
+		{
+			name: "TrySub",
+			v:    "1.5",
+			call: func(d *Decimal) Decimal {
+				r, _ := d.TrySub(MustFromString("2.5"))
+				return r
+			},
+		},
+		{
+			name: "TryMul",
+			v:    "1.5",
+			call: func(d *Decimal) Decimal {
+				r, _ := d.TryMul(MustFromString("2.5"))
+				return r
+			},
+		},
+		{
+			name: "TryDiv",
+			v:    "1.5",
+			call: func(d *Decimal) Decimal {
+				r, _ := d.TryDiv(MustFromString("2.5"))
+				return r
+			},
+		},
+		{
 			name: "Neg",
 			v:    "1.5",
 			call: func(d *Decimal) Decimal {
