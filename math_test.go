@@ -5,6 +5,38 @@ import (
 	"testing"
 )
 
+// checkFails holds both forms of an operation without a result
+// to wantErr: try returns it beside the zero Decimal, op panics
+// with it, and each text names its own method and the operands.
+func checkFails(
+	t *testing.T, name, a, b string, wantErr error,
+	op func(d, o Decimal) Decimal, try func(d, o Decimal) (Decimal, error),
+) {
+	t.Helper()
+	x, y := MustFromString(a), MustFromString(b)
+	wantText := name + "(" + a + ", " + b + "): " + wantErr.Error()
+
+	// try runs before the recover below is armed, so a panic out of it fails the test.
+	got, err := try(x, y)
+	if got != Zero || !errors.Is(err, wantErr) {
+		t.Fatalf("Decimal.Try%s(%s, %s) = %s, %v, want 0, %v", name, a, b, got, err, wantErr)
+	}
+	if got, want := err.Error(), "decimal.Try"+wantText; got != want {
+		t.Errorf("Decimal.Try%s(%s, %s) error = %q, want %q", name, a, b, got, want)
+	}
+
+	defer func() {
+		err, ok := recover().(error)
+		if !ok || !errors.Is(err, wantErr) {
+			t.Fatalf("Decimal.%s(%s, %s) panic = %v, want %v", name, a, b, err, wantErr)
+		}
+		if got, want := err.Error(), "decimal."+wantText; got != want {
+			t.Errorf("Decimal.%s(%s, %s) panic = %q, want %q", name, a, b, got, want)
+		}
+	}()
+	op(x, y)
+}
+
 func TestDecimal_Add(t *testing.T) {
 	tests := []struct {
 		name string
@@ -63,8 +95,12 @@ func TestDecimal_Add(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := MustFromString(tt.a).Add(MustFromString(tt.b)).String(); got != tt.want {
+			a, b := MustFromString(tt.a), MustFromString(tt.b)
+			if got := a.Add(b).String(); got != tt.want {
 				t.Errorf("Decimal.Add(%s, %s) = %s, want %s", tt.a, tt.b, got, tt.want)
+			}
+			if got, err := a.TryAdd(b); err != nil || got.String() != tt.want {
+				t.Errorf("Decimal.TryAdd(%s, %s) = %s, %v, want %s", tt.a, tt.b, got, err, tt.want)
 			}
 		})
 	}
@@ -89,13 +125,7 @@ func TestDecimal_Add_Panics(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			defer func() {
-				err, ok := recover().(error)
-				if !ok || !errors.Is(err, ErrRange) {
-					t.Errorf("Decimal.Add(%s, %s) panic = %v, want ErrRange", tt.a, tt.b, err)
-				}
-			}()
-			MustFromString(tt.a).Add(MustFromString(tt.b))
+			checkFails(t, "Add", tt.a, tt.b, ErrRange, Decimal.Add, Decimal.TryAdd)
 		})
 	}
 }
@@ -140,20 +170,18 @@ func TestDecimal_Sub(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := MustFromString(tt.a).Sub(MustFromString(tt.b)).String(); got != tt.want {
+			a, b := MustFromString(tt.a), MustFromString(tt.b)
+			if got := a.Sub(b).String(); got != tt.want {
 				t.Errorf("Decimal.Sub(%s, %s) = %s, want %s", tt.a, tt.b, got, tt.want)
+			}
+			if got, err := a.TrySub(b); err != nil || got.String() != tt.want {
+				t.Errorf("Decimal.TrySub(%s, %s) = %s, %v, want %s", tt.a, tt.b, got, err, tt.want)
 			}
 		})
 	}
 
 	t.Run("panics past 128 bits", func(t *testing.T) {
-		defer func() {
-			err, ok := recover().(error)
-			if !ok || !errors.Is(err, ErrRange) {
-				t.Errorf("Decimal.Sub panic = %v, want ErrRange", err)
-			}
-		}()
-		MustFromString("-300000000000000000000000000000000000000").Sub(MustFromString("100000000000000000000000000000000000000"))
+		checkFails(t, "Sub", "-300000000000000000000000000000000000000", "100000000000000000000000000000000000000", ErrRange, Decimal.Sub, Decimal.TrySub)
 	})
 }
 
@@ -215,8 +243,12 @@ func TestDecimal_Mul(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := MustFromString(tt.a).Mul(MustFromString(tt.b)).String(); got != tt.want {
+			a, b := MustFromString(tt.a), MustFromString(tt.b)
+			if got := a.Mul(b).String(); got != tt.want {
 				t.Errorf("Decimal.Mul(%s, %s) = %s, want %s", tt.a, tt.b, got, tt.want)
+			}
+			if got, err := a.TryMul(b); err != nil || got.String() != tt.want {
+				t.Errorf("Decimal.TryMul(%s, %s) = %s, %v, want %s", tt.a, tt.b, got, err, tt.want)
 			}
 		})
 	}
@@ -241,13 +273,7 @@ func TestDecimal_Mul_Panics(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			defer func() {
-				err, ok := recover().(error)
-				if !ok || !errors.Is(err, ErrRange) {
-					t.Errorf("Decimal.Mul(%s, %s) panic = %v, want ErrRange", tt.a, tt.b, err)
-				}
-			}()
-			MustFromString(tt.a).Mul(MustFromString(tt.b))
+			checkFails(t, "Mul", tt.a, tt.b, ErrRange, Decimal.Mul, Decimal.TryMul)
 		})
 	}
 }
@@ -347,30 +373,26 @@ func TestDecimal_Div(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := MustFromString(tt.a).Div(MustFromString(tt.b)).String(); got != tt.want {
+			a, b := MustFromString(tt.a), MustFromString(tt.b)
+			if got := a.Div(b).String(); got != tt.want {
 				t.Errorf("Decimal.Div(%s, %s) = %s, want %s", tt.a, tt.b, got, tt.want)
+			}
+			if got, err := a.TryDiv(b); err != nil || got.String() != tt.want {
+				t.Errorf("Decimal.TryDiv(%s, %s) = %s, %v, want %s", tt.a, tt.b, got, err, tt.want)
 			}
 		})
 	}
 
 	t.Run("panics on a zero divisor", func(t *testing.T) {
-		defer func() {
-			err, ok := recover().(error)
-			if !ok || !errors.Is(err, ErrDivByZero) {
-				t.Errorf("Decimal.Div(1, 0) panic = %v, want ErrDivByZero", err)
-			}
-		}()
-		MustFromString("1").Div(Zero)
+		checkFails(t, "Div", "1", "0", ErrDivByZero, Decimal.Div, Decimal.TryDiv)
+	})
+
+	t.Run("panics on zero by zero", func(t *testing.T) {
+		checkFails(t, "Div", "0", "0", ErrDivByZero, Decimal.Div, Decimal.TryDiv)
 	})
 
 	t.Run("panics on a quotient past 128 bits", func(t *testing.T) {
-		defer func() {
-			err, ok := recover().(error)
-			if !ok || !errors.Is(err, ErrRange) {
-				t.Errorf("Decimal.Div panic = %v, want ErrRange", err)
-			}
-		}()
-		MustFromString("340000000000000000000000000000000000000").Div(MustFromString("0.0000000000000000001"))
+		checkFails(t, "Div", "340000000000000000000000000000000000000", "0.0000000000000000001", ErrRange, Decimal.Div, Decimal.TryDiv)
 	})
 }
 

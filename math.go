@@ -15,6 +15,17 @@ func (d Decimal) Add(o Decimal) Decimal {
 	return r
 }
 
+// TryAdd is [Decimal.Add] with the panic returned as an error
+// wrapping [ErrRange], beside the zero Decimal.
+func (d Decimal) TryAdd(o Decimal) (Decimal, error) {
+	r, err := add(d, o)
+	if err != nil {
+		return Decimal{}, fmt.Errorf("decimal.TryAdd(%s, %s): %w", d, o, err)
+	}
+
+	return r, nil
+}
+
 // Sub returns d - o exactly. It panics with [ErrRange] when the difference does not fit.
 func (d Decimal) Sub(o Decimal) Decimal {
 	r, err := add(d, o.Neg())
@@ -25,7 +36,18 @@ func (d Decimal) Sub(o Decimal) Decimal {
 	return r
 }
 
-// add is the exact core of Add and Sub: align to the finer
+// TrySub is [Decimal.Sub] with the panic returned as an error
+// wrapping [ErrRange], beside the zero Decimal.
+func (d Decimal) TrySub(o Decimal) (Decimal, error) {
+	r, err := add(d, o.Neg())
+	if err != nil {
+		return Decimal{}, fmt.Errorf("decimal.TrySub(%s, %s): %w", d, o, err)
+	}
+
+	return r, nil
+}
+
+// add is the exact core of Add, Sub and their Try forms: align to the finer
 // precision in 256 bits — the lift can leave 128 while
 // the result still fits — then combine magnitudes by sign.
 func add(a, b Decimal) (Decimal, error) {
@@ -49,7 +71,7 @@ func add(a, b Decimal) (Decimal, error) {
 // Mul returns d * o exactly. It panics with [ErrRange] when the product does not
 // fit — including a product whose nonzero fraction needs more than nineteen digits.
 func (d Decimal) Mul(o Decimal) Decimal {
-	r, err := buildWide(d.neg != o.neg, mul128(d.coef, o.coef), int32(d.prec)+int32(o.prec))
+	r, err := mul(d, o)
 	if err != nil {
 		panic(fmt.Errorf("decimal.Mul(%s, %s): %w", d, o, err))
 	}
@@ -57,18 +79,55 @@ func (d Decimal) Mul(o Decimal) Decimal {
 	return r
 }
 
+// TryMul is [Decimal.Mul] with the panic returned as an error
+// wrapping [ErrRange], beside the zero Decimal.
+func (d Decimal) TryMul(o Decimal) (Decimal, error) {
+	r, err := mul(d, o)
+	if err != nil {
+		return Decimal{}, fmt.Errorf("decimal.TryMul(%s, %s): %w", d, o, err)
+	}
+
+	return r, nil
+}
+
+// mul is the exact core of Mul and TryMul.
+func mul(a, b Decimal) (Decimal, error) {
+	return buildWide(a.neg != b.neg, mul128(a.coef, b.coef), int32(a.prec)+int32(b.prec))
+}
+
 // Div returns d / o rounded half away from zero at sixteen fractional
 // digits, exactly as shopspring rounds. It panics with [ErrDivByZero]
 // on a zero divisor, and with [ErrRange] when the quotient does not fit.
 func (d Decimal) Div(o Decimal) Decimal {
-	if o.coef.isZero() {
-		panic(fmt.Errorf("decimal.Div(%s, 0): %w", d, ErrDivByZero))
+	r, err := div(d, o)
+	if err != nil {
+		panic(fmt.Errorf("decimal.Div(%s, %s): %w", d, o, err))
+	}
+
+	return r
+}
+
+// TryDiv is [Decimal.Div] with the panic returned as an error
+// wrapping [ErrDivByZero] or [ErrRange], beside the zero Decimal.
+func (d Decimal) TryDiv(o Decimal) (Decimal, error) {
+	r, err := div(d, o)
+	if err != nil {
+		return Decimal{}, fmt.Errorf("decimal.TryDiv(%s, %s): %w", d, o, err)
+	}
+
+	return r, nil
+}
+
+// div is the rounding core of Div and TryDiv.
+func div(a, b Decimal) (Decimal, error) {
+	if b.coef.isZero() {
+		return Decimal{}, ErrDivByZero
 	}
 
 	// The quotient at divisionPrecision is num/den with the fraction
 	// widths folded into whichever side keeps both integral.
-	shift := divisionPrecision + int32(o.prec) - int32(d.prec)
-	num, den := u256From(d.coef), u256From(o.coef)
+	shift := divisionPrecision + int32(b.prec) - int32(a.prec)
+	num, den := u256From(a.coef), u256From(b.coef)
 	if shift >= 0 {
 		num = num.mulPow10(shift)
 	} else {
@@ -78,12 +137,8 @@ func (d Decimal) Div(o Decimal) Decimal {
 	if rem.shl1().cmp(den) >= 0 {
 		q = q.inc()
 	}
-	r, err := buildWide(d.neg != o.neg, q, divisionPrecision)
-	if err != nil {
-		panic(fmt.Errorf("decimal.Div(%s, %s): %w", d, o, err))
-	}
 
-	return r
+	return buildWide(a.neg != b.neg, q, divisionPrecision)
 }
 
 // Neg returns -d. Zero stays zero, never negative.
